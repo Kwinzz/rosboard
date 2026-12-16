@@ -33,20 +33,6 @@ class ROSBoardSocketHandler(tornado.websocket.WebSocketHandler):
         self.last_ping_times = [0] * 1024
         self.ping_seq = 0
 
-        # wait until filtered_topics is created by node (avoid race condition errors)
-        while not hasattr(self.node, 'filtered_topics'):
-            await asyncio.sleep(0.1)
-
-        # create default topics dict
-        default_topics = {}
-        for tp in self.node.filtered_topics:
-            if tp[0] in self.node.defaults:
-                default_topics[tp[0]] = tp[1]
-
-
-        # send all default topics to index.js via websocket =
-        self.write_message(json.dumps([ROSBoardSocketHandler.MSG_DEFAULT_TOPICS, default_topics], separators=(',', ':')))
-
         self.set_nodelay(True)
 
         # polyfill of is_closing() method for older versions of tornado
@@ -65,6 +51,21 @@ class ROSBoardSocketHandler(tornado.websocket.WebSocketHandler):
             "hostname": self.node.title,
             "version": __version__,
         }], separators=(',', ':')))
+
+        if self.node.defaults:
+            # wait until all_topics is populated by the node (avoid race condition on startup)
+            while not hasattr(self.node, 'all_topics'):
+                if not self.ws_connection or self.ws_connection.is_closing():
+                    return
+                await asyncio.sleep(0.1)
+
+            default_topics = {
+                name: topic_type
+                for name, topic_type in list(self.node.all_topics.items())
+                if name in self.node.defaults
+            }
+            if default_topics and self.ws_connection and not self.ws_connection.is_closing():
+                self.write_message(json.dumps([ROSBoardSocketHandler.MSG_DEFAULT_TOPICS, default_topics], separators=(',', ':')))
 
     def on_close(self):
         ROSBoardSocketHandler.sockets.remove(self)
@@ -101,7 +102,7 @@ class ROSBoardSocketHandler(tornado.websocket.WebSocketHandler):
         """
 
         try:
-            if message[0] == ROSBoardSocketHandler.MSG_TOPICS or ROSBoardSocketHandler.MSG_DEFAULT_TOPICS:
+            if message[0] in (ROSBoardSocketHandler.MSG_TOPICS, ROSBoardSocketHandler.MSG_DEFAULT_TOPICS):
                 json_msg = json.dumps(message, separators=(',', ':'))
                 for socket in cls.sockets:
                     if socket.ws_connection and not socket.ws_connection.is_closing():

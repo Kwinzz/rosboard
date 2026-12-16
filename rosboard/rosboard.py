@@ -38,15 +38,15 @@ class ROSBoardNode(object):
         self.list_default = rospy.get_param("~default_topics", "")
 
 
-        # if exclude_topics paramater, make a list of all the topics to exclude
+        # if exclude_topics parameter, make a list of all the topics to exclude
         if self.list_exclude:
-            self.exclude_topics = [t.strip() for t in self.list_exclude.split(",")]
+            self.exclude_topics = [t.strip() for t in self.list_exclude.split(",") if t.strip()]
         else:
             self.exclude_topics = []
 
         # if default_topics parameter, make a list of all the topics to set as default (auto start on first launch)
         if self.list_default:
-            self.defaults = [t.strip() for t in self.list_default.split(",")]
+            self.defaults = [t.strip() for t in self.list_default.split(",") if t.strip()]
         else:
             self.defaults = []
         
@@ -207,7 +207,10 @@ class ROSBoardNode(object):
             # all topics and their types as strings e.g. {"/foo": "std_msgs/String", "/bar": "std_msgs/Int32"}
             self.all_topics = {}
 
-            self.filtered_topics = [topic for topic in rospy.get_published_topics() if not any([topic[0].startswith(excluded_topic) for excluded_topic in self.exclude_topics])]
+            self.filtered_topics = [
+                topic for topic in rospy.get_published_topics()
+                if not any(topic[0].startswith(excluded_topic) for excluded_topic in self.exclude_topics)
+            ]
 
             for topic_tuple in self.filtered_topics:
                 topic_name = topic_tuple[0]
